@@ -1,41 +1,7 @@
 import numpy as np
 
-
-class Game:
-
-  actions: np.ndarray
-  default_strategy: np.ndarray
-
-  @classmethod
-  def get_outcome(cls, me, opp): pass
-
-  @classmethod
-  def get_regrets(cls, me, opp): pass
-  
-  @classmethod
-  def play(cls, strategy): pass
-
-
-class RockPaperScissors(Game):
-
-  actions = np.array([0, 1, 2])
-  default_strategy = np.array([1/3, 1/3, 1/3])
-
-  @classmethod
-  def get_outcome(cls, me: int, opp: int) -> int:
-    return (me - opp + 1) % 3 - 1
-
-  @classmethod
-  def get_regrets(cls, me: int, opp: int) -> np.ndarray[int]:
-    return np.array([
-      cls.get_outcome(a, opp) - cls.get_outcome(me, opp) for a in cls.actions
-    ])
-
-  @classmethod
-  def play(cls, strategy) -> int:
-    return np.random.choice(cls.actions, p=strategy)
-
-
+from games import Game
+from games.battlefields import Battlefields
 
 
 class CFR:
@@ -44,10 +10,10 @@ class CFR:
   def __init__(self, game: Game):
     self.game = game
     self.actions = np.array(self.game.actions)
-    shape = self.actions.shape
-    self.regret_sum = np.zeros(shape)
+    n = np.size(self.actions, axis=0)
+    self.regret_sum = np.zeros(n)
     self.strategy = game.default_strategy
-    self.strategy_sum = np.zeros(shape)
+    self.strategy_sum = np.zeros(n)
 
 
   def train_step(self, opp) -> None:
@@ -81,6 +47,16 @@ class CFR:
       return self.strategy_sum / normalising_sum
 
 
-rps_trainer = CFR(RockPaperScissors)
-strat = rps_trainer.train(1000, opp_strategy=[0.6, 0.2, 0.2])
-print(strat)
+N = 1000
+
+game = Battlefields(5,3)
+trainer = CFR(game)
+strat = trainer.train(N)
+for i in range(game.total_actions):
+  if strat[i] > 0.01:
+    print(game.actions[i], round(strat[i], 5))
+
+u = 0
+for i in range(N):
+  u += game.get_outcome(game.play(strat), game.play(game.default_strategy))
+print(u / N)
