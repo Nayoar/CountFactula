@@ -1,62 +1,72 @@
-import numpy as np
-
-from games import Game
-from games.battlefields import Battlefields
-
-
-class CFR:
+# -------------------------------------------
+# AI-written code for playing against the bot
+# -------------------------------------------
 
 
-  def __init__(self, game: Game):
-    self.game = game
-    self.actions = np.array(self.game.actions)
-    n = np.size(self.actions, axis=0)
-    self.regret_sum = np.zeros(n)
-    self.strategy = game.default_strategy
-    self.strategy_sum = np.zeros(n)
+import random
+from cfr_tests.kuhn_poker import KuhnCFR, KuhnStrategy, KuhnGameState
 
 
-  def train_step(self, opp) -> None:
+def play_game(strategy: KuhnStrategy, human: int = 1) -> int:
+    card1, card2 = random.sample([1, 2, 3], 2)
+    state = KuhnGameState(card1, card2, "")
 
-    me = self.game.play(self.strategy)
-    self.regret_sum += self.game.get_regrets(me, opp)
-    new_strategy = np.clip(self.regret_sum, min=0)
+    names = {1: "1", 2: "2", 3: "3"}
 
-    normalising_sum = new_strategy.sum()
-    if normalising_sum <= 0:
-      self.strategy = self.game.default_strategy
-    else:
-      self.strategy = new_strategy / normalising_sum
+    human_card = card1 if human == 1 else card2
+    bot_card = card2 if human == 1 else card1
 
-    self.strategy_sum += self.strategy
+    print(f"\nYour card: {names[human_card]}")
+    print(f"You are player {human}")
+
+    while not state.is_terminal():
+        facing_bet = state.history.endswith("B")
+
+        actions = {
+            "P": "Fold" if facing_bet else "Check",
+            "B": "Call" if facing_bet else "Bet"
+        }
+
+        if state.player == human:
+            print(f"P: {actions['P']}")
+            print(f"B: {actions['B']}")
+
+            action = input("Your action: ").upper()
+
+            while action not in actions:
+                action = input("Enter P or B: ").upper()
+
+        else:
+            action = strategy.play(state.infoset())
+            print(f"Bot: {actions[action]}")
+
+        state = state + action
+
+    reward = state.outcome(human)
+
+    print(f"Bot's card: {names[bot_card]}")
+    print(f"Your profit: {reward:+d} chips")
+
+    return reward
 
 
-  def train(self, T: int, opp_strategy=None):
+cfr = KuhnCFR()
+cfr.train(10_000)
 
-    for i in range(T):
-      if opp_strategy is None:
-        opp = self.game.play(self.strategy)
-      else:
-        opp = self.game.play(opp_strategy)
-      self.train_step(opp)
+strategy = cfr.get_average_strategy()
 
-    normalising_sum = self.strategy_sum.sum()
-    if normalising_sum <= 0:
-      return self.game.default_strategy
-    else:
-      return self.strategy_sum / normalising_sum
+balance = 0
+hands = 0
 
+while True:
+    human = 1 + hands % 2
 
-N = 1000
+    balance += play_game(strategy, human)
+    hands += 1
 
-game = Battlefields(5,3)
-trainer = CFR(game)
-strat = trainer.train(N)
-for i in range(game.total_actions):
-  if strat[i] > 0.01:
-    print(game.actions[i], round(strat[i], 5))
+    print(f"\nTotal profit: {balance:+d}")
+    print(f"Hands played: {hands}")
+    print(f"Profit per hand: {balance / hands:.4f}")
 
-u = 0
-for i in range(N):
-  u += game.get_outcome(game.play(strat), game.play(game.default_strategy))
-print(u / N)
+    if input("Play again? [y/n]: ").lower() != "y":
+        break

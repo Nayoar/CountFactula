@@ -1,6 +1,6 @@
 import numpy as np
 
-from games import Game
+from basic_regret.games import Game
 
 
 class Battlefields(Game):
