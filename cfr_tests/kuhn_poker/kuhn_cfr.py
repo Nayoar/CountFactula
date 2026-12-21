@@ -7,7 +7,7 @@ import random
 class KuhnGameState:
   card1: int
   card2: int
-  history: str
+  history: str = ""
 
   @property
   def player(self) -> int:
@@ -29,6 +29,7 @@ class KuhnGameState:
         return 2*player if self.card1 > self.card2 else -2*player
     return None
 
+  @property
   def infoset(self) -> KuhnInfoSet:
     return KuhnInfoSet(
       card1=self.card1,
@@ -79,7 +80,7 @@ class KuhnGameState:
     return v * self.cf_probability(strategy)
 
   def regret(self, strategy: KuhnStrategy, action: str) -> float:
-    return self.cf_value(strategy.forced(self.infoset(), action)) - self.cf_value(strategy)
+    return self.cf_value(strategy.forced(self.infoset, action)) - self.cf_value(strategy)
 
   def __add__(self, action: str) -> KuhnGameState:
     return KuhnGameState(
