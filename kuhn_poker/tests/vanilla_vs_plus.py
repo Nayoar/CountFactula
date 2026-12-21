@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 
-from cfr_tests.kuhn_poker.kuhn_cfr import KuhnCFR, KuhnCFRPlus
+from kuhn_poker.kuhn_cfr import KuhnCFR, KuhnCFRPlus
 
 cfr = KuhnCFR()
 cfrplus = KuhnCFRPlus()

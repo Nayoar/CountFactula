@@ -4,7 +4,7 @@
 
 
 import random
-from cfr_tests.kuhn_poker.kuhn_cfr import KuhnCFR, KuhnStrategy, KuhnGameState
+from kuhn_poker.kuhn_cfr import KuhnCFR, KuhnStrategy, KuhnGameState
 
 
 def play_game(strategy: KuhnStrategy, human: int = 1) -> int:
