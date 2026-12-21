@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import itertools
 import random
 
 
@@ -50,7 +51,7 @@ class KuhnGameState:
         card2 = self.card2,
         history=self.history[:t]
       )
-      P *= strategy.get(infoset)[self.history[t]]
+      P *= strategy[infoset][self.history[t]]
     return P
 
   def probability(self, strategy: KuhnStrategy) -> float:
@@ -94,6 +95,10 @@ class KuhnInfoSet:
   card2: int | None = None
   history: str = ""
 
+  @property
+  def player(self) -> int:
+    return 1 + len(self.history) % 2
+
   def gamestates(self) -> list[KuhnGameState]:
     states = []
     for oppcard in [1, 2, 3]:
@@ -127,7 +132,7 @@ class KuhnInfoSet:
   def own_probability(self, strategy: KuhnStrategy) -> float:
     if self.history == "PB":
       initial = KuhnInfoSet(card1=self.card1, history="")
-      return strategy.get(initial)["P"]
+      return strategy[initial]["P"]
     return 1.0
 
   def __str__(self) -> str:
@@ -171,8 +176,14 @@ class KuhnData:
         self.data[infoset][action] += strat[action]
     return self
 
-  def get(self, infoset: KuhnInfoSet) -> dict:
+  def __getitem__(self, infoset: KuhnInfoSet) -> dict:
     return self.data[str(infoset)]
+
+  def __setitem__(self, infoset: KuhnInfoSet, weights: dict):
+    self.data[str(infoset)] = weights
+
+  def __str__(self) -> str:
+    return "\n".join(f"{k}: {v}" for k, v in self.data.items())
 
 
 class KuhnStrategy(KuhnData):
@@ -192,6 +203,49 @@ class KuhnStrategy(KuhnData):
     data[str(infoset)][action] = 1
     return KuhnStrategy(data.items())
 
+  def expected_value(self) -> float:
+    ev = 0.0
+    for card1 in [1, 2, 3]:
+      for card2 in [1, 2, 3]:
+        if card1 == card2:
+          continue
+        state = KuhnGameState(card1=card1, card2=card2, history="")
+        for ending in state.endings():
+          ev += ending.probability(self) * ending.outcome(1) / 6
+    return ev
+
+  def best_response(self, player: int) -> KuhnStrategy:
+    new_strategy = KuhnStrategy(default_weight=0)
+    best_value = float("-inf") if player == 1 else float("inf")
+    
+    infosets = []
+    for infoset in get_all_nonterminal_infosets():
+      if infoset.player != player:
+        new_strategy[infoset] = self[infoset]
+      else:
+        infosets.append(infoset)
+
+    for actions in itertools.product([{"P": 1, "B": 0}, {"P": 0, "B": 1}], repeat=6):
+      test_strategy = KuhnStrategy(data=new_strategy.data.items())
+      for infoset, action in zip(infosets, actions):
+        test_strategy[infoset] = action
+      test_value = test_strategy.expected_value()
+      if (player == 1 and test_value > best_value) or (player == 2 and test_value < best_value):
+        best_value = test_value
+        new_strategy = test_strategy
+
+    return new_strategy
+
+  def best_response_value(self, player: int) -> float:
+    return self.best_response(player).expected_value() * (1 if player == 1 else -1)
+
+  @property
+  def exploitability(self) -> float:
+    b1 = self.best_response_value(1)
+    b2 = self.best_response_value(2)
+    return (b1 + b2) / 2
+
+
 
 class KuhnCFR:
 
@@ -201,15 +255,19 @@ class KuhnCFR:
     self.strategy = KuhnStrategy()
 
 
-  def update_strategy(self):
+  def update_strategy(self, player: int = None):
     new_strategy = KuhnStrategy()
-    for infoset, regrets in self.regrets_sum.data.items():
+    for infoset in get_all_nonterminal_infosets():
+      regrets = self.regrets_sum[infoset]
+      if player is not None and infoset.player != player:
+        new_strategy[infoset] = self.strategy[infoset]
+        continue
       positive_regrets = {action: max(0, regret) for action, regret in regrets.items()}
       total_positive_regret = sum(positive_regrets.values())
       if total_positive_regret > 0:
-        new_strategy.data[infoset] = {action: regret / total_positive_regret for action, regret in positive_regrets.items()}
+        new_strategy[infoset] = {action: regret / total_positive_regret for action, regret in positive_regrets.items()}
       else:
-        new_strategy.data[infoset] = {"P": 0.5, "B": 0.5}
+        new_strategy[infoset] = {"P": 0.5, "B": 0.5}
     self.strategy = new_strategy
 
 
@@ -223,8 +281,8 @@ class KuhnCFR:
       for infoset in infosets:
         reach = infoset.own_probability(self.strategy)
         for action in ["P", "B"]:
-          regrets.get(infoset)[action] = infoset.regret(self.strategy, action)
-          self.strategy_sum.get(infoset)[action] += reach * self.strategy.get(infoset)[action]
+          regrets[infoset][action] = infoset.regret(self.strategy, action)
+          self.strategy_sum[infoset][action] += reach * self.strategy[infoset][action]
 
       self.regrets_sum += regrets
       self.update_strategy()
@@ -233,22 +291,39 @@ class KuhnCFR:
   def get_average_strategy(self) -> KuhnStrategy:
     average_strategy = KuhnStrategy()
     for infoset in get_all_nonterminal_infosets():
-      weights = self.strategy_sum.get(infoset)
+      weights = self.strategy_sum[infoset]
       total_weight = sum(weights.values())
 
       for action, weight in weights.items():
-        average_strategy.get(infoset)[action] = weight / total_weight if total_weight > 0 else 0.5
+        average_strategy[infoset][action] = weight / total_weight if total_weight > 0 else 0.5
 
     return average_strategy
 
+  @property
+  def exploitability(self) -> float:
+    return self.get_average_strategy().exploitability
 
-  def expected_value(self, strategy: KuhnStrategy) -> float:
-    ev = 0.0
-    for card1 in [1, 2, 3]:
-      for card2 in [1, 2, 3]:
-        if card1 == card2:
-          continue
-        state = KuhnGameState(card1=card1, card2=card2, history="")
-        for ending in state.endings():
-          ev += ending.probability(strategy) * ending.outcome(1) / 6
-    return ev
+
+class KuhnCFRPlus(KuhnCFR):
+
+  def __init__(self):
+    super().__init__()
+    self.iterations = 0
+
+  def train(self, iterations: int):
+    infosets = get_all_nonterminal_infosets()
+  
+    for t in range(iterations):
+      self.iterations += 1
+      for player in [1, 2]:
+        for infoset in infosets:
+          if infoset.player != player:
+            continue
+
+          reach = infoset.own_probability(self.strategy)
+          for action in ["P", "B"]:
+            regret = infoset.regret(self.strategy, action)
+            self.regrets_sum[infoset][action] = max(0, self.regrets_sum[infoset][action] + regret)
+            self.strategy_sum[infoset][action] += self.iterations * reach * self.strategy[infoset][action]
+
+        self.update_strategy(player)
