@@ -177,6 +177,11 @@ class KuhnData:
         self.data[infoset][action] += strat[action]
     return self
 
+  def zeroclip(self):
+    for infoset, strat in self.data.items():
+      for action in strat:
+        self[infoset][action] = max(0, strat[action])
+
   def __getitem__(self, infoset: KuhnInfoSet) -> dict:
     return self.data[str(infoset)]
 
@@ -325,6 +330,80 @@ class KuhnCFRPlus(KuhnCFR):
           for action in ["P", "B"]:
             regret = infoset.regret(self.strategy, action)
             self.regrets_sum[infoset][action] = max(0, self.regrets_sum[infoset][action] + regret)
+            self.strategy_sum[infoset][action] += self.iterations * reach * self.strategy[infoset][action]
+
+        self.update_strategy(player)
+
+
+class KuhnCFRRecursive(KuhnCFRPlus):
+
+  def __init__(self):
+    super().__init__()
+    self.instantaneous_regrets = KuhnData()
+
+  def cfr(
+    self,
+    state: KuhnGameState,
+    updating_player: int,
+    reach1: float = 1.0,
+    reach2: float = 1.0
+  ) -> float:
+    if state.is_terminal():
+      return state.outcome()
+
+    player = state.player
+    infoset = state.infoset
+    strategy = self.strategy[infoset]
+    action_values = {"P": 0.0, "B": 0.0}
+
+    for action in ["P", "B"]:
+      probability = strategy[action]
+      next_state = state + action
+
+      action_values[action] = self.cfr(
+        next_state,
+        updating_player,
+        reach1 * (probability if player == 1 else 1),
+        reach2 * (probability if player == 2 else 1)
+      )
+
+    node_value = sum(strategy[action] * action_values[action] for action in ["P", "B"])
+
+    if player == updating_player:
+      for action in ["P", "B"]:
+        difference = action_values[action] - node_value
+        if player == 1:
+          regret = reach2 * difference / 6
+        else:
+          regret = -reach1 * difference / 6
+        self.instantaneous_regrets[infoset][action] += regret
+
+    return node_value
+
+
+  def train(self, iterations: int):
+    infosets = get_all_nonterminal_infosets()
+
+    for t in range(iterations):
+      self.iterations += 1
+
+      for player in [1, 2]:
+        self.instantaneous_regrets = KuhnData()
+        for card1 in [1, 2, 3]:
+          for card2 in [1, 2, 3]:
+            if card1 == card2:
+              continue
+            state = KuhnGameState(card1, card2)
+            self.cfr(state, player)
+        self.regrets_sum += self.instantaneous_regrets
+        self.regrets_sum.zeroclip()
+
+        for infoset in infosets:
+          if infoset.player != player:
+            continue
+
+          reach = infoset.own_probability(self.strategy)
+          for action in ["P", "B"]:
             self.strategy_sum[infoset][action] += self.iterations * reach * self.strategy[infoset][action]
 
         self.update_strategy(player)

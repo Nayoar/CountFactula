@@ -1,29 +1,25 @@
-import random
+from time import perf_counter
 
-from cfr_tests.kuhn_poker.kuhn_cfr import KuhnGameState, KuhnCFRPlus
-
-def run_game(strategy):
-  card1, card2 = random.sample([1, 2, 3], k=2)
-  game = KuhnGameState(card1, card2)
-  while not game.is_terminal():
-    action = strategy.play(game.infoset)
-    game.history += action
-  return game.outcome()
-
+from cfr_tests.kuhn_poker.kuhn_cfr import KuhnCFRPlus, KuhnCFRRecursive
 
 N = 1000
-cfr = KuhnCFRPlus()
-print(f"Training for {N} iterations...")
-cfr.train(N)
-print("Done!")
-print("Exploitability:", round(cfr.exploitability, 8))
-strategy = cfr.get_average_strategy()
 
+cfr1 = KuhnCFRPlus()
+start = perf_counter()
+cfr1.train(N)
+elapsed = perf_counter() - start
+print("ORIGINAL CFR+ IMPLEMENTATION")
+print(f"Training time ({N} iterations): {elapsed} seconds")
+print("Exploitability:", cfr1.exploitability)
+print("Average strategy:")
+print(cfr1.get_average_strategy())
 
-M = 1_000_000
-utility = 0
-print(f"Running {M} games...")
-for i in range(M):
-  utility += run_game(strategy)
-print("Done!")
-print("Average payout:", utility / M)
+cfr2 = KuhnCFRRecursive()
+start = perf_counter()
+cfr2.train(N)
+elapsed = perf_counter() - start
+print("RECURSIVE CFR+ IMPLEMENTATION")
+print(f"Training time ({N} iterations): {elapsed} seconds")
+print("Exploitability:", cfr2.exploitability)
+print("Average strategy:")
+print(cfr2.get_average_strategy())
