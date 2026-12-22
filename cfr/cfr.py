@@ -75,6 +75,11 @@ class CFR:
     return average_strategy
 
 
+  @property
+  def average_strategy(self) -> dict:
+    return self.get_average_strategy()
+
+
   def cfr(
     self,
     state: GameState,

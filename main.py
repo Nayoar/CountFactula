@@ -1,9 +1,16 @@
+import matplotlib.pyplot as plt
+
 from cfr import CFR
-from cfr.kuhn_poker import KuhnGameState
+from cfr.leduc_poker import LeducGameState
 
-cfr = CFR(KuhnGameState)
-cfr.train(1000)
+cfr = CFR(LeducGameState)
+values = []
+for i in range(100):
+  cfr.train(10)
+  values.append(LeducGameState().expected_value(cfr.average_strategy))
 
-strat = cfr.get_average_strategy()
-for infoset, strategy in strat.items():
-  print(f"{infoset.card}{infoset.history} {strategy}")
+plt.plot(range(10, 1001, 10), values)
+plt.axhline(-0.0856, color="red", linestyle="--")
+plt.xlabel("Iterations")
+plt.ylabel("Expected Value")
+plt.show()
