@@ -110,7 +110,3 @@ class GameState(ABC):
 @dataclass(frozen=True)
 class InfoSet(ABC):
   player: int
-
-  @abstractmethod
-  def __hash__(self):
-    pass
